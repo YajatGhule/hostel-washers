@@ -1,4 +1,4 @@
-import { FLOORS, MINUTES, parseHash, stateOf, topicFor } from './core.js';
+import { FLOORS, MAX_MINUTES, MINUTES, parseHash, stateOf, topicFor } from './core.js';
 import { API } from './config.js';
 
 const NTFY = 'https://ntfy.sh';
@@ -59,12 +59,20 @@ const free = (m) => act(async () => {
   return ok ? 'Thanks. Everyone waiting has been notified.' : 'Someone already updated this machine.';
 });
 
+function customTime(m) {
+  // The browser checks the limits and shows its own message.
+  const input = el('input', { id: 'custom', type: 'number', inputMode: 'numeric', min: 1, max: MAX_MINUTES, step: 1, required: true, placeholder: '1 to ' + MAX_MINUTES });
+  return el('form', { onsubmit: (e) => { e.preventDefault(); start(m, input.valueAsNumber); } },
+    el('label', { htmlFor: 'custom', className: 'small', textContent: 'Or set your own time, in minutes' }),
+    el('div', { className: 'custom' }, input, el('button', { textContent: 'Start' })));
+}
+
 function drawMachine(m) {
   const { s, text } = status(m);
   const box = el('section', {}, el('p', { className: `state ${s}`, textContent: text }));
   if (s === 'free') {
     box.append(el('p', { className: 'small', textContent: 'Starting a wash? Pick how long it takes.' }),
-      el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))));
+      el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))), customTime(m));
   } else {
     if (s === 'busy') box.append(el('p', { className: 'small', textContent: `${Math.ceil((m.run.end - now()) / 60)} min left` }));
     box.append(el('button', { className: s === 'done' ? 'main' : '', textContent: 'The machine is empty now', onclick: () => free(m) }),
@@ -91,7 +99,7 @@ function draw() {
 
 const refresh = async () => {
   if (busy || document.hidden || !machines) return;
-  try { await load(); note.textContent = ''; draw(); }
+  try { await load(); note.textContent = ''; if (!document.getElementById('custom')?.value) draw(); } // keep a half-typed time
   catch (e) { note.textContent = (e instanceof TypeError ? 'No connection.' : e.message) + ' What you see may be old.'; }
 };
 

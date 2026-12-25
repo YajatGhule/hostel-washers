@@ -17,8 +17,10 @@ a.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-
 .free{color:var(--free)}.busy{color:var(--busy)}.done{color:var(--done)}
 button,a.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:10px;padding:10px;border-radius:8px;border:1px solid var(--line);background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
 button.main{background:var(--fg);color:var(--bg);border:0}button:disabled{opacity:.5}
-.times{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
-p.small{color:var(--muted);font-size:.92rem}
+.times{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}
+form{margin-top:16px}.custom{display:grid;grid-template-columns:2fr 1fr;gap:0 10px}
+input{width:100%;min-height:48px;margin-top:10px;padding:10px;border-radius:8px;border:1px solid var(--muted);background:var(--bg);color:inherit;font:inherit}
+.small{color:var(--muted);font-size:.92rem}
 :focus-visible{outline:3px solid var(--busy);outline-offset:2px}
 </style>
 <main id="app"><p>Loading...</p></main>

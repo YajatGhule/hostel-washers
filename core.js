@@ -1,6 +1,8 @@
 // Pure logic, shared by the page and the tests.
 export const FLOORS = [2, 2, 3];
-export const MINUTES = [30, 45, 60, 90];
+export const MINUTES = [30, 60, 90];
+export const MAX_MINUTES = 240;
+export const validMinutes = (n) => Number.isInteger(n) && n >= 1 && n <= MAX_MINUTES;
 
 /** "#key.3.2" -> {key, floor, machine}; "#key" -> {key}. Null if malformed or not a real machine. */
 export function parseHash(hash) {

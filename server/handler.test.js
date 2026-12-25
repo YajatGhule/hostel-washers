@@ -14,11 +14,11 @@ const post = async (b) => { const r = await handle(new Request('http://x/', { me
 const get = async (t) => (await handle(new Request(`http://x/?t=${t}`))).json();
 
 test('two people start at once: one wins, then freeing notifies once', async () => {
-  const both = await Promise.all([post({ topic: T, action: 'start', minutes: 45 }), post({ topic: T, action: 'start', minutes: 30 })]);
+  const both = await Promise.all([post({ topic: T, action: 'start', minutes: 47 }), post({ topic: T, action: 'start', minutes: 30 })]);
   assert.deepEqual(both.map((r) => r.ok).sort(), [false, true]);
   const { now, machines } = await get(T);
   const left = (machines[T].end - now) / 60;
-  assert.ok(Math.abs(left - 45) < 0.1 || Math.abs(left - 30) < 0.1);
+  assert.ok(Math.abs(left - 47) < 0.1 || Math.abs(left - 30) < 0.1);
   const run = machines[T].id;
   const frees = await Promise.all([post({ topic: T, action: 'free', run }), post({ topic: T, action: 'free', run })]);
   assert.deepEqual(frees.map((r) => r.ok).sort(), [false, true]);
@@ -33,5 +33,5 @@ test('an old page cannot free a later wash', async () => {
 test('unknown machines and bad input change nothing', async () => {
   assert.equal((await post({ topic: U, action: 'start', minutes: 30 })).ok, false);
   assert.deepEqual((await get(`${U},junk'--`)).machines, {});
-  for (const b of ['', 'null', '{', { topic: T }, { topic: 'x', action: 'free' }, { topic: T, action: 'start', minutes: 9999 }, 'x'.repeat(600)]) assert.equal((await post(b)).status, 400);
+  for (const b of ['', 'null', '{', { topic: T }, { topic: 'x', action: 'free' }, ...[0, -5, 1.5, 241, '30', null].map((minutes) => ({ topic: T, action: 'start', minutes })), 'x'.repeat(600)]) assert.equal((await post(b)).status, 400);
 });

@@ -1,6 +1,7 @@
+import { validMinutes } from '../core.js';
+
 // Only topics already in the table exist, so strangers cannot add rows or guess a machine.
 const TOPIC = /^ww-[0-9a-f]{32}$/;
-const MINUTES = [30, 45, 60, 90];
 const CORS = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
 const reply = (body, status = 200) => Response.json(body, { status, headers: CORS });
 
@@ -18,7 +19,7 @@ export const createHandler = (query, notify) => async (request) => {
     try { body = text.length < 500 ? JSON.parse(text) : null; } catch { body = null; }
     if (!TOPIC.test(body?.topic)) return reply({ error: 'Bad request' }, 400);
     if (body.action === 'start') {
-      if (!MINUTES.includes(body.minutes)) return reply({ error: 'Bad request' }, 400);
+      if (!validMinutes(body.minutes)) return reply({ error: 'Bad request' }, 400);
       // One statement, so of two people starting at once only one gets a row back.
       const rows = await query(`UPDATE machines SET run_id = gen_random_uuid()::text, ends_at = now() + $2::int * interval '1 minute'
         WHERE topic = $1 AND run_id IS NULL RETURNING run_id`, [body.topic, body.minutes]);
