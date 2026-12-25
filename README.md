@@ -1,7 +1,7 @@
 # Hostel washing machines
 
 Scan the QR sticker on a machine to start a timer, see how long is left, or mark it empty.
-The page is static (GitHub Pages). A small function with a Postgres table (Neon) remembers which machines are busy.
+The plain link shows every machine by floor (no numbers). The page is static (GitHub Pages). A small function with a Postgres table (Neon) remembers which machines are busy.
 
 - Change floors in `core.js` (`FLOORS`), then run `uv run --with "qrcode[pil]" python stickers.py`. It writes
   `private/stickers.html` to print and `private/seed.sql` for the database. Existing stickers keep working.

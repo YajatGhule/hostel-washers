@@ -11,6 +11,11 @@ const reply = (body, status = 200) => Response.json(body, { status, headers: COR
 export const createHandler = (query, notify) => async (request) => {
   try {
     if (request.method === 'GET') {
+      if (!new URL(request.url).searchParams.has('t')) {
+        // The public board: anyone can read it, so no phone numbers, run ids or topics.
+        const rows = await query('SELECT label, extract(epoch from ends_at)::float8 AS ends FROM machines', []);
+        return reply({ now: Date.now() / 1000, board: Object.fromEntries(rows.map((r) => [r.label, r.ends])) });
+      }
       const topics = (new URL(request.url).searchParams.get('t') ?? '').split(',').filter((t) => TOPIC.test(t)).slice(0, 40);
       const rows = await query('SELECT topic, run_id, extract(epoch from ends_at)::float8 AS ends, phone FROM machines LEFT JOIN people USING (device) WHERE topic = ANY($1)', [topics]);
       return reply({ now: Date.now() / 1000, machines: Object.fromEntries(rows.map((r) => [r.topic, r.run_id ? { id: r.run_id, end: r.ends, phone: r.phone } : null])) });

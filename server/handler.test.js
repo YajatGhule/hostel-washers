@@ -59,3 +59,11 @@ test('unknown machines and bad input change nothing', async () => {
   assert.deepEqual((await get(`${U},junk'--`)).machines, {});
   for (const b of ['', 'null', '{', { topic: T }, { topic: 'x', action: 'free' }, ...[0, -5, 1.5, 241, '30', null].map((minutes) => ({ topic: T, action: 'start', minutes, device: D })), 'x'.repeat(600)]) assert.equal((await post(b)).status, 400);
 });
+test('the public board shows status but no numbers, ids or topics', async () => {
+  await db.query('UPDATE machines SET run_id = NULL');
+  await post({ topic: T, action: 'start', minutes: 30, device: D });
+  const res = await handle(new Request('http://x/')), text = await res.text(), { now, board } = JSON.parse(text);
+  assert.ok(Math.abs(board['Floor 1, Machine 1'] - now - 1800) < 5);
+  assert.deepEqual(Object.keys(JSON.parse(text)), ['now', 'board']);
+  assert.ok(!text.includes('98765') && !text.includes('ww-'));
+});

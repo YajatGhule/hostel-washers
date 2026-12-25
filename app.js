@@ -28,6 +28,12 @@ async function call(url, options) {
 }
 
 async function load() {
+  if (!place) {
+    const { now: at, board } = await call(API);
+    skew = at - Date.now() / 1000;
+    for (const m of machines) m.run = board[name(m)] ? { end: board[name(m)] } : null;
+    return;
+  }
   const data = await call(`${API}?t=${machines.map((m) => m.topic).join(',')}`);
   skew = data.now - Date.now() / 1000;
   if (!machines.every((m) => m.topic in data.machines)) throw new Error('This sticker is not recognised.');
@@ -119,20 +125,25 @@ function drawMachine(m) {
       el('p', { className: 'small', textContent: 'Opens ntfy, a free notification app. Tap Subscribe there, no account needed.' }));
   }
   box.append(el('a', { className: 'btn', href: `https://wa.me/?text=${encodeURIComponent(`${name(m)}: ${text}`)}`, target: '_blank', rel: 'noopener', textContent: 'Share status on WhatsApp' }));
-  app.replaceChildren(el('h1', { textContent: name(m) }), box, el('a', { className: 'btn', href: `#${place.key}`, textContent: 'See all machines' }));
+  app.replaceChildren(el('h1', { textContent: name(m) }), box,
+    el('section', {}, el('h2', { textContent: `Also on floor ${m.floor}` }), ...machines.filter((x) => x.floor === m.floor && x !== m).map(row)), el('a', { className: 'btn', href: `#${place.key}`, textContent: 'See all floors' }));
+}
+
+// Without a sticker the board is read only, so rows are not links.
+function row(m) {
+  const { s, text } = status(m);
+  return el(place ? 'a' : 'div', { className: 'row', ...(place && { href: `#${place.key}.${m.floor}.${m.machine}` }) },
+    el('span', { textContent: `Machine ${m.machine}` }), el('b', { className: s, textContent: text }));
 }
 
 function drawAll() {
   app.replaceChildren(el('h1', { textContent: 'Washing machines' }), ...FLOORS.map((_, i) => el('section', {}, el('h2', { textContent: `Floor ${i + 1}` }),
-    ...machines.filter((m) => m.floor === i + 1).map((m) => {
-      const { s, text } = status(m);
-      return el('a', { className: 'row', href: `#${place.key}.${m.floor}.${m.machine}` }, el('span', { textContent: `Machine ${m.machine}` }), el('b', { className: s, textContent: text }));
-    }))));
+    ...machines.filter((m) => m.floor === i + 1).map(row))), ...(place ? [] : [el('p', { className: 'small', textContent: 'To start a wash or mark a machine empty, scan the QR sticker on it.' })]));
 }
 
 function draw() {
   if (!machines) return;
-  const m = machines.find((x) => x.floor === place.floor && x.machine === place.machine);
+  const m = machines.find((x) => x.floor === place?.floor && x.machine === place.machine);
   if (m) drawMachine(m); else drawAll();
 }
 
@@ -146,13 +157,8 @@ async function open() {
   let saved = null;
   try { saved = localStorage.getItem('key'); } catch { /* private window */ }
   place = parseHash(location.hash) ?? (location.hash ? null : saved && parseHash(`#${saved}`));
-  if (!place) {
-    machines = null;
-    app.replaceChildren(el('h1', { textContent: 'Washing machines' }), el('p', { textContent: 'Scan the QR sticker on any washing machine to begin.' }));
-    return;
-  }
-  try { localStorage.setItem('key', place.key); } catch { /* private window */ }
-  machines = await Promise.all(FLOORS.flatMap((n, i) => Array.from({ length: n }, async (_, j) => ({ floor: i + 1, machine: j + 1, run: null, topic: await topicFor(place.key, i + 1, j + 1) }))));
+  if (place) try { localStorage.setItem('key', place.key); } catch { /* private window */ }
+  machines = await Promise.all(FLOORS.flatMap((n, i) => Array.from({ length: n }, async (_, j) => ({ floor: i + 1, machine: j + 1, run: null, topic: place && await topicFor(place.key, i + 1, j + 1) }))));
   try { await load(); note.textContent = ''; draw(); }
   catch (e) { app.replaceChildren(el('h1', { textContent: 'Washing machines' }), el('button', { textContent: 'Try again', onclick: open })); note.textContent = e instanceof TypeError ? 'No connection. Check your internet.' : e.message; }
 }
