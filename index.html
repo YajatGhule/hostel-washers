@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Hostel washing machines</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f1,#171716);--fg:light-dark(#1d1d1b,#f0efe9);--muted:light-dark(#66655f,#a3a198);--card:light-dark(#fff,#22221f);--line:light-dark(#dedbd2,#3a3934);--free:light-dark(#1f7a4d,#5fc792);--busy:light-dark(#8a5000,#e8a944);--done:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:1.4rem;margin:8px 0}h2{font-size:1rem;margin:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+a.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.row b,.state{font-weight:650}.state{font-size:1.25rem;margin:0}
+.free{color:var(--free)}.busy{color:var(--busy)}.done{color:var(--done)}
+button,a.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:10px;padding:10px;border-radius:8px;border:1px solid var(--line);background:none;color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+button.main{background:var(--fg);color:var(--bg);border:0}button:disabled{opacity:.5}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+p.small{color:var(--muted);font-size:.92rem}
+:focus-visible{outline:3px solid var(--busy);outline-offset:2px}
+</style>
+<main id="app"><p>Loading...</p></main>
+<p id="note" role="status" style="max-width:520px;margin:auto;padding:0 16px 24px"></p>
+<script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,111 @@
+import { FLOORS, MINUTES, parseHash, replay, stateOf, topicFor } from './core.js';
+
+const NTFY = 'https://ntfy.sh';
+const app = document.getElementById('app');
+const note = document.getElementById('note');
+let place, machines, busy = false;
+
+const clock = (s) => new Date(s * 1000).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const name = (m) => `Floor ${m.floor}, Machine ${m.machine}`;
+const status = (m) => {
+  const s = stateOf(m.run, Date.now() / 1000);
+  return { s, text: { free: 'Free', busy: `In use until ${m.run && clock(m.run.end)}`, done: 'Done, clothes still inside' }[s] };
+};
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+
+async function load() {
+  const res = await fetch(`${NTFY}/${machines.map((m) => m.topic).join(',')}/json?poll=1&since=all`);
+  if (!res.ok) throw new Error(res.status === 429 ? 'Too many people are checking at once. Try again in a minute.' : 'The status service is not answering.');
+  const all = (await res.text()).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  for (const m of machines) m.run = replay(all.filter((x) => x.topic === m.topic));
+}
+
+async function send(m, message, tags, priority) {
+  const res = await fetch(`${NTFY}/${m.topic}?${new URLSearchParams({ title: name(m), tags: tags.join(','), priority })}`, { method: 'POST', body: message });
+  if (!res.ok) throw new Error(res.status === 429 ? 'Daily limit reached on this network. Try mobile data.' : 'That did not go through. Try again.');
+  return res.json();
+}
+
+async function act(fn) {
+  if (busy) return;
+  busy = true;
+  app.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try { note.textContent = (await fn()) ?? ''; }
+  catch (e) { note.textContent = e instanceof TypeError ? 'No connection. Check your internet.' : e.message; }
+  busy = false;
+  draw();
+}
+
+const start = (m, minutes) => act(async () => {
+  await load(); // someone may have started it since this page was opened
+  if (stateOf(m.run, Date.now() / 1000) !== 'free') return 'Someone else just started this machine.';
+  const sent = await send(m, `In use for ${minutes} minutes`, ['ww-start', `m${minutes}`], 1);
+  await load();
+  return m.run?.id === sent.id ? 'Started. Scan again when you take your clothes out.' : 'Someone else just started this machine.';
+});
+
+const free = (m) => act(async () => {
+  if (stateOf(m.run, Date.now() / 1000) === 'busy' && !confirm('The timer is still running. Is the machine really empty?')) return '';
+  await send(m, 'Free now', ['ww-free'], 4);
+  await load();
+  return 'Thanks. Everyone waiting has been notified.';
+});
+
+function drawMachine(m) {
+  const { s, text } = status(m);
+  const box = el('section', {}, el('p', { className: `state ${s}`, textContent: text }));
+  if (s === 'free') {
+    box.append(el('p', { className: 'small', textContent: 'Starting a wash? Pick how long it takes.' }),
+      el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))));
+  } else {
+    if (s === 'busy') box.append(el('p', { className: 'small', textContent: `${Math.ceil((m.run.end - Date.now() / 1000) / 60)} min left` }));
+    box.append(el('button', { className: s === 'done' ? 'main' : '', textContent: 'The machine is empty now', onclick: () => free(m) }),
+      el('a', { className: 'btn', href: `${NTFY}/${m.topic}`, target: '_blank', rel: 'noopener', textContent: 'Notify me when it is free' }),
+      el('p', { className: 'small', textContent: 'Opens ntfy, a free notification app. Tap Subscribe there, no account needed.' }));
+  }
+  box.append(el('a', { className: 'btn', href: `https://wa.me/?text=${encodeURIComponent(`${name(m)}: ${text}`)}`, target: '_blank', rel: 'noopener', textContent: 'Share status on WhatsApp' }));
+  app.replaceChildren(el('h1', { textContent: name(m) }), box, el('a', { className: 'btn', href: `#${place.key}`, textContent: 'See all machines' }));
+}
+
+function drawAll() {
+  app.replaceChildren(el('h1', { textContent: 'Washing machines' }), ...FLOORS.map((_, i) => el('section', {}, el('h2', { textContent: `Floor ${i + 1}` }),
+    ...machines.filter((m) => m.floor === i + 1).map((m) => {
+      const { s, text } = status(m);
+      return el('a', { className: 'row', href: `#${place.key}.${m.floor}.${m.machine}` }, el('span', { textContent: `Machine ${m.machine}` }), el('b', { className: s, textContent: text }));
+    }))));
+}
+
+function draw() {
+  if (!machines) return;
+  const m = machines.find((x) => x.floor === place.floor && x.machine === place.machine);
+  if (m) drawMachine(m); else drawAll();
+}
+
+const refresh = async () => {
+  if (busy || document.hidden || !machines) return;
+  try { await load(); note.textContent = ''; draw(); }
+  catch (e) { note.textContent = (e instanceof TypeError ? 'No connection.' : e.message) + ' What you see may be old.'; }
+};
+
+async function open() {
+  let saved = null;
+  try { saved = localStorage.getItem('key'); } catch { /* private window */ }
+  place = parseHash(location.hash) ?? (location.hash ? null : saved && parseHash(`#${saved}`));
+  if (!place) {
+    machines = null;
+    app.replaceChildren(el('h1', { textContent: 'Washing machines' }), el('p', { textContent: 'Scan the QR sticker on any washing machine to begin.' }));
+    return;
+  }
+  try { localStorage.setItem('key', place.key); } catch { /* private window */ }
+  machines = await Promise.all(FLOORS.flatMap((n, i) => Array.from({ length: n }, async (_, j) => ({ floor: i + 1, machine: j + 1, run: null, topic: await topicFor(place.key, i + 1, j + 1) }))));
+  try { await load(); note.textContent = ''; draw(); }
+  catch (e) { app.replaceChildren(el('h1', { textContent: 'Washing machines' }), el('button', { textContent: 'Try again', onclick: open })); note.textContent = e instanceof TypeError ? 'No connection. Check your internet.' : e.message; }
+}
+addEventListener('hashchange', open);
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 60_000);
+open();
