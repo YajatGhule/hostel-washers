@@ -18,19 +18,4 @@ export async function topicFor(key, floor, machine) {
   return 'ww-' + [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Replays one machine's messages, oldest first. Times come from the ntfy server, not from phones. */
-export function replay(messages) {
-  let run = null;
-  for (const m of [...messages].sort((a, b) => a.time - b.time)) {
-    const tags = m.tags ?? [];
-    if (tags.includes('ww-free')) run = null;
-    else if (tags.includes('ww-start')) {
-      const minutes = MINUTES.find((n) => tags.includes(`m${n}`));
-      // Two people starting at once: the first one wins.
-      if (minutes && !(run && m.time < run.end)) run = { id: m.id, end: m.time + minutes * 60 };
-    }
-  }
-  return run;
-}
-
 export const stateOf = (run, now) => (!run ? 'free' : now < run.end ? 'busy' : 'done');

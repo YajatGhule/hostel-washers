@@ -1,6 +1,6 @@
 """Writes private/stickers.html: one QR sticker per machine. Run: uv run --with qrcode python stickers.py
 The key is made once and reused, so reprinting never breaks stickers already on the machines."""
-import base64, io, os, re, secrets
+import base64, hashlib, io, re, secrets
 from pathlib import Path
 import qrcode
 from qrcode.image.svg import SvgPathImage
@@ -16,9 +16,11 @@ if not key_file.exists():
     key_file.write_text(secrets.token_urlsafe(18))
 key = key_file.read_text().strip()
 
-cards = ""
+cards, rows = "", []
 for floor, count in enumerate(floors, 1):
     for machine in range(1, count + 1):
+        topic = "ww-" + hashlib.sha256(f"{key}|{floor}|{machine}".encode()).hexdigest()[:32]
+        rows.append(f"('{topic}', 'Floor {floor}, Machine {machine}')")
         out = io.BytesIO()
         qrcode.make(f"{SITE}#{key}.{floor}.{machine}", image_factory=SvgPathImage, border=4).save(out)
         cards += (f'<div><img alt="" src="data:image/svg+xml;base64,{base64.b64encode(out.getvalue()).decode()}">'
@@ -27,4 +29,5 @@ for floor, count in enumerate(floors, 1):
     '<!doctype html><meta charset="utf-8"><title>Stickers</title><style>@page{size:A4;margin:10mm}'
     "body{font:14px system-ui,sans-serif;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:6mm;color:#000;background:#fff}"
     "div{border:1px dashed #888;padding:5mm;text-align:center;break-inside:avoid}img{width:60mm}h2{margin:0}p{margin:2mm 0 0}</style>" + cards)
+(folder / "seed.sql").write_text("INSERT INTO machines (topic, label) VALUES\n" + ",\n".join(rows) + "\nON CONFLICT DO NOTHING;\n")
 print(f"{sum(floors)} stickers in {folder / 'stickers.html'}")

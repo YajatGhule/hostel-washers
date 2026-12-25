@@ -1,14 +1,17 @@
-import { FLOORS, MINUTES, parseHash, replay, stateOf, topicFor } from './core.js';
+import { FLOORS, MINUTES, parseHash, stateOf, topicFor } from './core.js';
+import { API } from './config.js';
 
 const NTFY = 'https://ntfy.sh';
 const app = document.getElementById('app');
 const note = document.getElementById('note');
 let place, machines, busy = false;
+let skew = 0; // server clock minus this phone's clock, in seconds
+const now = () => Date.now() / 1000 + skew;
 
 const clock = (s) => new Date(s * 1000).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const name = (m) => `Floor ${m.floor}, Machine ${m.machine}`;
 const status = (m) => {
-  const s = stateOf(m.run, Date.now() / 1000);
+  const s = stateOf(m.run, now());
   return { s, text: { free: 'Free', busy: `In use until ${m.run && clock(m.run.end)}`, done: 'Done, clothes still inside' }[s] };
 };
 const el = (tag, props = {}, ...kids) => {
@@ -17,18 +20,21 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 
-async function load() {
-  const res = await fetch(`${NTFY}/${machines.map((m) => m.topic).join(',')}/json?poll=1&since=all`);
-  if (!res.ok) throw new Error(res.status === 429 ? 'Too many people are checking at once. Try again in a minute.' : 'The status service is not answering.');
-  const all = (await res.text()).split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  for (const m of machines) m.run = replay(all.filter((x) => x.topic === m.topic));
+async function call(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? 'The status service is not answering. Try again in a minute.');
+  return data;
 }
 
-async function send(m, message, tags, priority) {
-  const res = await fetch(`${NTFY}/${m.topic}?${new URLSearchParams({ title: name(m), tags: tags.join(','), priority })}`, { method: 'POST', body: message });
-  if (!res.ok) throw new Error(res.status === 429 ? 'Daily limit reached on this network. Try mobile data.' : 'That did not go through. Try again.');
-  return res.json();
+async function load() {
+  const data = await call(`${API}?t=${machines.map((m) => m.topic).join(',')}`);
+  skew = data.now - Date.now() / 1000;
+  if (!machines.every((m) => m.topic in data.machines)) throw new Error('This sticker is not recognised.');
+  for (const m of machines) m.run = data.machines[m.topic];
 }
+
+const send = (body) => call(API, { method: 'POST', body: JSON.stringify(body) });
 
 async function act(fn) {
   if (busy) return;
@@ -41,18 +47,16 @@ async function act(fn) {
 }
 
 const start = (m, minutes) => act(async () => {
-  await load(); // someone may have started it since this page was opened
-  if (stateOf(m.run, Date.now() / 1000) !== 'free') return 'Someone else just started this machine.';
-  const sent = await send(m, `In use for ${minutes} minutes`, ['ww-start', `m${minutes}`], 1);
+  const { ok } = await send({ topic: m.topic, action: 'start', minutes });
   await load();
-  return m.run?.id === sent.id ? 'Started. Scan again when you take your clothes out.' : 'Someone else just started this machine.';
+  return ok ? 'Started. Scan again when you take your clothes out.' : 'Someone else just started this machine.';
 });
 
 const free = (m) => act(async () => {
-  if (stateOf(m.run, Date.now() / 1000) === 'busy' && !confirm('The timer is still running. Is the machine really empty?')) return '';
-  await send(m, 'Free now', ['ww-free'], 4);
+  if (stateOf(m.run, now()) === 'busy' && !confirm('The timer is still running. Is the machine really empty?')) return '';
+  const { ok } = await send({ topic: m.topic, action: 'free', run: m.run.id });
   await load();
-  return 'Thanks. Everyone waiting has been notified.';
+  return ok ? 'Thanks. Everyone waiting has been notified.' : 'Someone already updated this machine.';
 });
 
 function drawMachine(m) {
@@ -62,7 +66,7 @@ function drawMachine(m) {
     box.append(el('p', { className: 'small', textContent: 'Starting a wash? Pick how long it takes.' }),
       el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))));
   } else {
-    if (s === 'busy') box.append(el('p', { className: 'small', textContent: `${Math.ceil((m.run.end - Date.now() / 1000) / 60)} min left` }));
+    if (s === 'busy') box.append(el('p', { className: 'small', textContent: `${Math.ceil((m.run.end - now()) / 60)} min left` }));
     box.append(el('button', { className: s === 'done' ? 'main' : '', textContent: 'The machine is empty now', onclick: () => free(m) }),
       el('a', { className: 'btn', href: `${NTFY}/${m.topic}`, target: '_blank', rel: 'noopener', textContent: 'Notify me when it is free' }),
       el('p', { className: 'small', textContent: 'Opens ntfy, a free notification app. Tap Subscribe there, no account needed.' }));
