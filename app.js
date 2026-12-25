@@ -1,4 +1,4 @@
-import { FLOORS, MAX_MINUTES, MINUTES, parseHash, stateOf, topicFor } from './core.js';
+import { FLOORS, MAX_MINUTES, MINUTES, cleanPhone, parseHash, stateOf, topicFor } from './core.js';
 import { API } from './config.js';
 
 const NTFY = 'https://ntfy.sh';
@@ -46,9 +46,35 @@ async function act(fn) {
   draw();
 }
 
-const start = (m, minutes) => act(async () => {
-  const { ok } = await send({ topic: m.topic, action: 'start', minutes });
+// Browser storage is what makes a number belong to one device.
+const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+let draft = '';
+const register = (m) => act(async () => {
+  if (!cleanPhone(draft)) return 'Enter a 10 digit mobile number. For other countries start with + and the code.';
+  let device = stored('device');
+  if (!device) {
+    device = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('device', device); } catch { return 'This browser is not saving data. Open the page outside private mode.'; }
+  }
+  const { ok, phone } = await send({ topic: m.topic, action: 'register', device, phone: draft });
+  if (!ok) return 'That number is already in use on another phone. Remove it there first.';
+  localStorage.setItem('phone', phone);
+  draft = '';
+  return 'Number saved on this phone.';
+});
+
+const forget = (m) => act(async () => {
+  if (!confirm('Remove your number from this site?')) return '';
+  await send({ topic: m.topic, action: 'forget', device: stored('device') });
+  localStorage.removeItem('phone');
   await load();
+  return 'Your number was removed.';
+});
+
+const start = (m, minutes) => act(async () => {
+  const { ok, register: unknown } = await send({ topic: m.topic, action: 'start', minutes, device: stored('device') });
+  await load();
+  if (unknown) { localStorage.removeItem('phone'); return 'Please save your number again.'; }
   return ok ? 'Started. Scan again when you take your clothes out.' : 'Someone else just started this machine.';
 });
 
@@ -67,13 +93,26 @@ function customTime(m) {
     el('div', { className: 'custom' }, input, el('button', { textContent: 'Start' })));
 }
 
+function phoneForm(m) {
+  const input = el('input', { id: 'phone', type: 'tel', autocomplete: 'tel', required: true, value: draft, oninput: () => { draft = input.value; } });
+  return el('form', { onsubmit: (e) => { e.preventDefault(); register(m); } },
+    el('label', { htmlFor: 'phone', textContent: 'Your phone number' }),
+    input, el('button', { className: 'main', textContent: 'Save and continue' }),
+    el('p', { className: 'small', textContent: 'You do this once. While you are using a machine, anyone who has scanned a sticker can see your number, so they can call you. It works on this phone only.' }));
+}
+
 function drawMachine(m) {
   const { s, text } = status(m);
   const box = el('section', {}, el('p', { className: `state ${s}`, textContent: text }));
-  if (s === 'free') {
+  const own = stored('phone');
+  if (s === 'free' && !own) box.append(phoneForm(m));
+  else if (s === 'free') {
     box.append(el('p', { className: 'small', textContent: 'Starting a wash? Pick how long it takes.' }),
-      el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))), customTime(m));
+      el('div', { className: 'times' }, ...MINUTES.map((n) => el('button', { className: 'main', textContent: `${n} min`, onclick: () => start(m, n) }))), customTime(m),
+      el('button', { textContent: `Remove my number (${own})`, onclick: () => forget(m) }));
   } else {
+    if (m.run.phone === own && own) box.append(el('p', { textContent: 'You are using this machine.' }));
+    else if (m.run.phone) box.append(el('a', { className: 'btn', href: `tel:${m.run.phone}`, textContent: `Used by ${m.run.phone}. Tap to call` }));
     if (s === 'busy') box.append(el('p', { className: 'small', textContent: `${Math.ceil((m.run.end - now()) / 60)} min left` }));
     box.append(el('button', { className: s === 'done' ? 'main' : '', textContent: 'The machine is empty now', onclick: () => free(m) }),
       el('a', { className: 'btn', href: `${NTFY}/${m.topic}`, target: '_blank', rel: 'noopener', textContent: 'Notify me when it is free' }),
@@ -99,7 +138,7 @@ function draw() {
 
 const refresh = async () => {
   if (busy || document.hidden || !machines) return;
-  try { await load(); note.textContent = ''; if (!document.getElementById('custom')?.value) draw(); } // keep a half-typed time
+  try { await load(); note.textContent = ''; if (![...app.querySelectorAll('input')].some((i) => i.value)) draw(); } // keep what is being typed
   catch (e) { note.textContent = (e instanceof TypeError ? 'No connection.' : e.message) + ' What you see may be old.'; }
 };
 

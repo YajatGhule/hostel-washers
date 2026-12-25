@@ -21,3 +21,11 @@ export async function topicFor(key, floor, machine) {
 }
 
 export const stateOf = (run, now) => (!run ? 'free' : now < run.end ? 'busy' : 'done');
+
+/** "098765 43210" or "+91 98765-43210" -> "+919876543210"; other countries need the +code. Null if it is not a number. */
+export function cleanPhone(text) {
+  const s = String(text).replace(/[\s().-]/g, '');
+  const indian = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(s);
+  if (indian) return `+91${indian[1]}`;
+  return /^\+(?!91)[1-9]\d{7,14}$/.test(s) ? s : null;
+}
